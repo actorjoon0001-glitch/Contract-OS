@@ -613,6 +613,11 @@ input.f.pct-input:not([readonly]):focus { border-color: var(--brand); background
 .perm-status { display: block; font-size: 11px; margin-top: 2px; color: #8a8f96; }
 .perm-status.ok { color: var(--ok); }
 .perm-status.danger { color: var(--danger); }
+.perm-table .perm-ceo { text-align: center; white-space: nowrap; }
+.perm-table .ceo-chk { width: 16px; height: 16px; cursor: pointer; accent-color: var(--brand); }
+.perm-hint .ceo-note { color: #b5560f; }
+.perm-hint.ceo-warn { background: #fff4e5; border: 1px solid #f0c98a; color: #8a5300; border-radius: 6px; padding: 6px 8px; }
+.perm-hint.ceo-warn code { font-size: 11px; user-select: all; }
 @media (max-width: 1000px) { .admin-layout { flex-direction: column; } .perm-panel { width: 100%; flex-basis: auto; position: static; } .perm-scroll { max-height: 340px; } }
 .adm-report-head { margin: 2px 2px 14px; font-size: 14px; color: #555; }
 .adm-report-head b { color: var(--brand); }

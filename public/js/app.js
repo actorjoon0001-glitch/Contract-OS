@@ -546,6 +546,9 @@ function printList() {
 function canManageList() { return !authEnabled() || !!me?.isAdmin; }
 // 관리자 페이지 접근: '관리자(admin)' 권한만 (마스터 제외). 개방모드는 전원.
 function canSeeAdminPage() { return !authEnabled() || !!me?.isAdminPage; }
+// 대표이사 서명(수정 승인·대표이사 승인) 가능 여부 — 관리자 페이지에서 체크한 직원
+function canCeoSign() { return !authEnabled() || !!me?.canCeoSign; }
+const CEO_SIGN_DENIED_MSG = '대표이사 서명 권한이 있는 사람만 서명할 수 있습니다.\n\n대표님과 상의 후 진행 바랍니다.';
 function listShowroomSelect(r) {
   const v = r.showroom || '';
   const opts = [`<option value="" ${v ? '' : 'selected'}>- 미지정</option>`]
@@ -1022,6 +1025,7 @@ function renderListRows(rows) {
   body.querySelectorAll('.row-approve').forEach((btn) => {
     btn.onclick = async (e) => {
       e.stopPropagation();
+      if (!canCeoSign()) { alert(CEO_SIGN_DENIED_MSG); return; } // 대표이사 서명 권한자만
       const id = btn.dataset.approveId;
       btn.disabled = true;
       let rec;
@@ -1351,6 +1355,9 @@ async function loadLogInto(container, kind) {
 
 function permissionPanelHtml() {
   const opt = (v, cur, label) => `<option value="${v}" ${(cur || 'own') === v ? 'selected' : ''}>${label}</option>`;
+  // 대표이사 서명 권한 칸: employees.ceo_sign 컬럼이 아직 없으면 체크 불가 + 안내
+  const ceoColMissing = adminEmps.length > 0 && !adminEmps.some((e) => e.ceoSignColumn);
+  const ceoAny = adminEmps.some((e) => e.ceoSign);
   // 전시장별 그룹핑 (세움os처럼)
   const byShow = {};
   for (const e of adminEmps) { const sh = admShowroom(e.showroom); (byShow[sh] = byShow[sh] || []).push(e); }
@@ -1367,10 +1374,11 @@ function permissionPanelHtml() {
         </select>
         <span class="perm-status" data-email="${esc(e.email)}"></span>
       </td>
+      <td class="perm-ceo"><input type="checkbox" class="ceo-chk" data-email="${esc(e.email)}" title="대표이사 서명(수정 승인·대표이사 승인) 권한" ${e.ceoSign ? 'checked' : ''} ${ceoColMissing ? 'disabled' : ''} /></td>
     </tr>`;
   const body = showNames.length ? showNames.map((sh) => {
     const emps = byShow[sh].slice().sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ko'));
-    const head = `<tr class="perm-group"><td colspan="2">${esc(sh)} <span class="muted small">${emps.length}명</span></td></tr>`;
+    const head = `<tr class="perm-group"><td colspan="3">${esc(sh)} <span class="muted small">${emps.length}명</span></td></tr>`;
     // 부서 정보가 있으면 부서별로 세분화 (본사처럼 인원 많은 전시장)
     const hasDept = emps.some((e) => e.department);
     if (!hasDept) return head + emps.map(empRow).join('');
@@ -1378,21 +1386,44 @@ function permissionPanelHtml() {
     for (const e of emps) { const d = e.department || '기타'; (byDept[d] = byDept[d] || []).push(e); }
     const deptNames = Object.keys(byDept).sort((a, b) => (a === '기타' ? 1 : b === '기타' ? -1 : a.localeCompare(b, 'ko')));
     const inner = deptNames.map((d) =>
-      `<tr class="perm-subgroup"><td colspan="2">${esc(d)} <span class="muted small">${byDept[d].length}명</span></td></tr>${byDept[d].map(empRow).join('')}`
+      `<tr class="perm-subgroup"><td colspan="3">${esc(d)} <span class="muted small">${byDept[d].length}명</span></td></tr>${byDept[d].map(empRow).join('')}`
     ).join('');
     return head + inner;
-  }).join('') : `<tr><td colspan="2" class="muted center" style="padding:16px">직원 명부를 불러올 수 없습니다.</td></tr>`;
+  }).join('') : `<tr><td colspan="3" class="muted center" style="padding:16px">직원 명부를 불러올 수 없습니다.</td></tr>`;
   return `<aside class="perm-panel no-print">
-    <h3 class="perm-title">👁 뷰어 권한 설정</h3>
+    <h3 class="perm-title">👁 뷰어·대표이사 서명 권한 설정</h3>
     <p class="perm-hint muted small">직원별 계약서 열람 범위입니다. <b>본인만</b>(영업사원) · <b>같은 전시장</b>(지점장) · <b>전체</b>(본사 정산팀).</p>
+    <p class="perm-hint muted small">✍ <b>대표이사 서명</b>에 체크한 사람만 계약완료 건 수정 승인(🔓 수정)과 목록의 대표이사 승인 서명을 할 수 있습니다.${ceoAny ? '' : ' <span class="ceo-note">아직 아무도 체크하지 않아 마스터·관리자 권한이 서명할 수 있는 상태입니다.</span>'}</p>
+    ${ceoColMissing ? `<p class="perm-hint ceo-warn small">⚠ 대표이사 서명 권한을 저장할 칸이 없습니다. Supabase SQL 편집기에서 아래 한 줄을 실행해 주세요.<br><code>alter table employees add column if not exists ceo_sign boolean default false;</code></p>` : ''}
     <div class="perm-scroll"><table class="perm-table">
-      <thead><tr><th>이름</th><th>열람 범위</th></tr></thead>
+      <thead><tr><th>이름</th><th>열람 범위</th><th class="perm-ceo">대표이사 서명</th></tr></thead>
       <tbody>${body}</tbody>
     </table></div>
   </aside>`;
 }
 
 function bindPermissionPanel() {
+  // 대표이사 서명 권한 체크
+  document.querySelectorAll('.ceo-chk').forEach((chk) => {
+    chk.onchange = async () => {
+      const email = chk.dataset.email, on = chk.checked;
+      const status = document.querySelector(`.perm-status[data-email="${CSS.escape(email)}"]`);
+      chk.disabled = true;
+      if (status) { status.textContent = '저장 중…'; status.className = 'perm-status'; }
+      try {
+        await api.setEmployeeCeoSign(email, on);
+        const emp = adminEmps.find((e) => e.email === email);
+        if (emp) emp.ceoSign = on;
+        if (status) { status.textContent = on ? '✔ 대표이사 서명 권한 부여' : '✔ 대표이사 서명 권한 해제'; status.className = 'perm-status ok'; }
+      } catch (err) {
+        chk.checked = !on;
+        if (status) { status.textContent = '실패: ' + err.message; status.className = 'perm-status danger'; }
+      } finally {
+        chk.disabled = false;
+        if (status) setTimeout(() => { status.textContent = ''; }, 2500);
+      }
+    };
+  });
   document.querySelectorAll('.perm-sel').forEach((sel) => {
     sel.onchange = async () => {
       const email = sel.dataset.email, scope = sel.value;
@@ -1825,7 +1856,7 @@ function renderEditor() {
     ${editorLocked ? `
     <div class="locked-notice no-print">
       <div class="ln-title">🔒 계약금을 수령한 계약완료 계약서입니다.</div>
-      <div class="ln-body">${canManageList()
+      <div class="ln-body">${canCeoSign()
         ? `원본 계약서는 되도록 수정하지 마시고, 추가금·변경사항은 아래 <b>‘추가 사항·변경 이력’</b>에 기록해 주세요. 꼭 수정해야 한다면 상단 <b>‘🔓 수정(대표이사 서명)’</b>으로 진행하세요.`
         : `<b>대표이사만 수정할 수 있습니다. 대표님과 상의 후 진행 바랍니다.</b><br>추가금·변경사항은 아래 <b>‘추가 사항·변경 이력’</b>에 기록해 주세요. (신분증·협의도면 첨부는 계속 가능합니다)`}</div>
     </div>` : ''}
@@ -3099,8 +3130,8 @@ function bindEditor() {
   // 일반 직원이 누르면 서명창 대신 안내창만 표시.
   const unlockBtn = document.getElementById('edit-unlock-btn');
   if (unlockBtn) unlockBtn.onclick = () => {
-    if (!canManageList()) {
-      alert('계약금을 수령한 계약완료 계약서는 대표이사만 수정할 수 있습니다.\n\n대표님과 상의 후 진행 바랍니다.');
+    if (!canCeoSign()) {
+      alert('계약금을 수령한 계약완료 계약서는 대표이사 서명 권한이 있는 사람만 수정을 승인할 수 있습니다.\n\n대표님과 상의 후 진행 바랍니다.');
       return;
     }
     openSignaturePad({

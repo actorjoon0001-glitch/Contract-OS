@@ -107,10 +107,29 @@ function privateShowroomKeys() {
 // 이 전시장이 '공유' 전시장인가 (같은 전시장 계약을 서로 볼 수 있는지)
 function isSharedShowroom(key) { return !!key && !privateShowroomKeys().has(key); }
 
+// 대표이사 서명 권한이 한 명이라도 지정되어 있는가 (employees.ceo_sign = true). 컬럼이 없으면 false.
+async function ceoSignConfigured(supa) {
+  try {
+    const { count, error } = await supa.from('employees').select('id', { count: 'exact', head: true }).eq('ceo_sign', true);
+    return !error && (count || 0) > 0;
+  } catch { return false; }
+}
+// 대표이사 서명(수정 승인 editUnlock · 대표이사 승인 signatures.approval)은 권한자만 기록·변경.
+// 권한 없는 사용자가 보낸 값이 기존과 다르면 기존 값으로 되돌린다.
+function guardCeoSignatures(data, prev, auth) {
+  if (!auth.enabled || auth.canCeoSign || !data) return;
+  const key = (o, a, b) => `${(o && o[a]) || ''}|${(o && o[b]) || ''}`;
+  if (key(data.editUnlock, 'at', 'image') !== key(prev?.editUnlock, 'at', 'image')) data.editUnlock = prev?.editUnlock;
+  const pa = prev?.signatures?.approval;
+  if (data.signatures && key(data.signatures.approval, 'signedAt', 'image') !== key(pa, 'signedAt', 'image')) {
+    data.signatures = { ...data.signatures, approval: pa || { image: '', signedAt: '', agent: '' } };
+  }
+}
+
 // 요청의 Bearer 토큰을 검증해 로그인 사용자 컨텍스트를 만든다.
 // 인증 미설정(익명키 없음)이면 기존처럼 개방(모두 관리자처럼 전체 접근) — 배포 전 호환/로컬용.
 async function authContext(req, supa) {
-  if (!authEnabled()) return { enabled: false, user: null, isAdmin: true };
+  if (!authEnabled()) return { enabled: false, user: null, isAdmin: true, canCeoSign: true };
   const hdr = (req.headers.get('authorization') || '');
   const token = hdr.startsWith('Bearer ') ? hdr.slice(7).trim() : '';
   if (!token) return { enabled: true, user: null, isAdmin: false };
@@ -126,6 +145,7 @@ async function authContext(req, supa) {
     let isEmployee = false;
     let roleAdmin = false; // 세움os 권한: role/permission 이 master 또는 admin 이면 관리자 권한(수정해제 등)
     let roleAdminOnly = false; // 관리자(admin)만 — 관리자 페이지 접근용(마스터 제외)
+    let ceoSignFlag = null;    // 대표이사 서명 권한(employees.ceo_sign) — 컬럼이 없으면 null
     try {
       let emp = (await supa.from('employees').select('*').eq('auth_user_id', data.user.id).maybeSingle()).data;
       if (!emp && email) emp = (await supa.from('employees').select('*').eq('email', email).maybeSingle()).data;
@@ -142,9 +162,14 @@ async function authContext(req, supa) {
         const perm = String(emp.permission || '').trim().toLowerCase();
         roleAdmin = ['master', 'admin'].includes(role) || ['master', 'admin'].includes(perm);
         roleAdminOnly = role === 'admin' || perm === 'admin'; // 관리자(admin)만 (마스터 제외)
+        if (Object.prototype.hasOwnProperty.call(emp, 'ceo_sign')) ceoSignFlag = emp.ceo_sign === true;
       }
     } catch { /* employees 조회 실패 시 미확인 처리 */ }
-    return { enabled: true, user: { id: data.user.id, email, name, showroom, scope }, isAdmin: adminEmails().includes(email) || roleAdmin, isAdminPage: adminEmails().includes(email) || roleAdminOnly, isEmployee };
+    // 대표이사 서명 권한: 관리자 페이지에서 체크한 직원(employees.ceo_sign).
+    //  아직 아무도 체크하지 않았거나 컬럼이 없으면 기존처럼 마스터·관리자 권한이 서명 가능(설정 전 잠김 방지).
+    let canCeoSign = adminEmails().includes(email) || ceoSignFlag === true;
+    if (!canCeoSign && roleAdmin && !(await ceoSignConfigured(supa))) canCeoSign = true;
+    return { enabled: true, user: { id: data.user.id, email, name, showroom, scope }, isAdmin: adminEmails().includes(email) || roleAdmin, isAdminPage: adminEmails().includes(email) || roleAdminOnly, isEmployee, canCeoSign };
   } catch {
     return { enabled: true, user: null, isAdmin: false };
   }
@@ -417,6 +442,7 @@ export async function handle(req, idParam, supa, auth = { enabled: false, user: 
           data.ownerEmail = auth.user.email;
           if (auth.user.name && !data.ownerName) data.ownerName = auth.user.name;
         }
+        guardCeoSignatures(data, {}, auth); // 대표이사 서명은 권한자만
         const year = data.contractDate?.slice(0, 4) || String(new Date().getFullYear());
         const contractNo = data.contractNo || (await nextContractNo(supa, year));
         await enforceShowroomBySalesperson(supa, data); // 전시장 = 영업사원 소속으로 확정
@@ -467,6 +493,7 @@ export async function handle(req, idParam, supa, auth = { enabled: false, user: 
         merged.editUnlock = existing.data?.editUnlock;         // 수정 승인 서명 유지
         data = merged;
       }
+      guardCeoSignatures(data, existing.data, auth); // 대표이사 서명(수정 승인·대표이사 승인)은 권한자만
       if (wasOrIsCompleted) data.lockedOnce = true; // 완료 이력 영구 표시(되돌려도 잠금 유지)
       // 소유자(담당자) 정보 규칙:
       //  - 관리자(개방모드 포함): 요청에 담긴 ownerEmail/ownerName 그대로 저장 (담당자 지정·변경 허용)
@@ -554,7 +581,7 @@ export default async (req, context) => {
   // 현재 로그인 사용자 정보 (계정 표시·관리자 여부)
   if (path === '/api/me') {
     if (auth.enabled && !auth.user) return json({ error: '로그인이 필요합니다.' }, 401);
-    return json({ email: auth.user?.email || '', name: auth.user?.name || '', showroom: auth.user?.showroom || '', isAdmin: !!auth.isAdmin, isAdminPage: !!auth.isAdminPage, isEmployee: !!auth.isEmployee, authEnabled: auth.enabled });
+    return json({ email: auth.user?.email || '', name: auth.user?.name || '', showroom: auth.user?.showroom || '', isAdmin: !!auth.isAdmin, isAdminPage: !!auth.isAdminPage, isEmployee: !!auth.isEmployee, canCeoSign: !!auth.canCeoSign, authEnabled: auth.enabled });
   }
 
   // 로그인(접속) 기록 남기기 — 프론트가 세션당 1회 호출. 로그인한 직원 누구나.
@@ -716,6 +743,14 @@ export default async (req, context) => {
       try {
         const body = await req.json().catch(() => null);
         const email = String(body?.email || '').toLowerCase().trim();
+        // 대표이사 서명 권한 변경: { email, ceoSign: true|false } — 관리자 페이지(관리자 권한)만
+        if (typeof body?.ceoSign === 'boolean') {
+          if (auth.enabled && !auth.isAdminPage) return json({ error: '대표이사 서명 권한은 관리자만 변경할 수 있습니다.' }, 403);
+          if (!email) return json({ error: '이메일이 필요합니다.' }, 400);
+          const { error } = await supa.from('employees').update({ ceo_sign: body.ceoSign }).ilike('email', email);
+          if (error) return json({ error: '대표이사 서명 권한 저장 실패 (employees.ceo_sign 컬럼 필요)', detail: String(error.message || error) }, 500);
+          return json({ ok: true, email, ceoSign: body.ceoSign });
+        }
         let scope = String(body?.scope || '').trim().toLowerCase();
         if (!['own', 'showroom', 'all', ''].includes(scope)) scope = '';
         if (!email) return json({ error: '이메일이 필요합니다.' }, 400);
@@ -740,6 +775,8 @@ export default async (req, context) => {
         showroom: SHOWROOM_CODE_TO_KR[String(e.showroom || '').trim()] || e.showroom || '',
         department: deptOf(e),
         scope: (['own', 'showroom', 'all'].includes(String(e.view_scope || '').trim().toLowerCase()) ? String(e.view_scope).trim().toLowerCase() : ''),
+        ceoSign: e.ceo_sign === true,
+        ceoSignColumn: Object.prototype.hasOwnProperty.call(e, 'ceo_sign'), // 컬럼 존재 여부(없으면 관리자 페이지에 안내)
       }));
       return json(list);
     } catch (err) {
