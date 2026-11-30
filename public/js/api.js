@@ -52,4 +52,5 @@ export const api = {
     return req(`/api/activity?${p.toString()}`);
   },
   setEmployeeScope: (email, scope) => req('/api/employees', { method: 'PUT', body: JSON.stringify({ email, scope }) }),
+  setEmployeeCeoSign: (email, ceoSign) => req('/api/employees', { method: 'PUT', body: JSON.stringify({ email, ceoSign }) }),
 };
