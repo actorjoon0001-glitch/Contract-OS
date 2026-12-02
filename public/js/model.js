@@ -263,9 +263,10 @@ export const CUSTOM_GROUPS = [
   { key: 'extdoor', label: '외부 문' },
   { key: 'screen', label: '현관 방충망' },
   { key: 'awning', label: '어닝' },
+  { key: 'boiler', label: '보일러실' },
   { key: 'toilet', label: '화장실 · 욕실' },
-  { key: 'elec', label: '전기 · 조명' },
-  { key: 'aircon', label: '냉·난방기' },
+  { key: 'elec', label: '외부 CCTV · 전기 · 조명' },
+  { key: 'aircon', label: '시스템 냉·난방기' },
 ];
 
 // 옵션 단가표 — [묶음, 항목명, 단위(평|m|개|정액), 단가(만원), 비고]
@@ -333,6 +334,7 @@ const CUSTOM_OPTION_TABLE = [
   ['awning', '어닝 수동형 5000×2000', '개', 98, ''],
   ['awning', '어닝 자동형 4000×2000', '개', 120, ''],
   ['awning', '어닝 자동형 5000×2000', '개', 135, ''],
+  ['boiler', '준공 후 보일러실 (100T 판넬 + 사이딩 + 콘크리트 포함)', '평', 180, ''],
   ['toilet', '화장실 1개 추가', '개', 350, ''],
   ['toilet', '욕조', '개', 95, ''],
   ['toilet', '힘펠 환풍기', '개', 7, ''],
