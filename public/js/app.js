@@ -2030,11 +2030,13 @@ function renderRows() {
 function renderOptionGrid() {
   const c = current;
   if (!c.items.some((it) => it.opt)) return '';
+  let gno = 0; // 묶음 번호: 이 계약서에 있는 묶음 순서대로 자동 부여
   const body = CUSTOM_GROUPS.map((g) => {
     const rows = c.items.map((item, idx) => ({ item, idx })).filter((x) => x.item.opt === g.key);
     if (!rows.length) return '';
+    gno += 1;
     return `<tbody class="opt-body" data-opt-group="${g.key}">
-        <tr class="opt-group"><th colspan="3">${esc(g.label)}${g.desc ? ` <span class="opt-desc">${esc(g.desc)}</span>` : ''}</th></tr>
+        <tr class="opt-group"><th colspan="3">${gno}. ${esc(g.label)}${g.desc ? ` <span class="opt-desc">${esc(g.desc)}</span>` : ''}</th></tr>
         ${rows.map(({ item, idx }) => `<tr class="opt-row" data-opt-row="${idx}">${rightCell(item, idx)}</tr>`).join('')}
       </tbody>`;
   }).join('');
