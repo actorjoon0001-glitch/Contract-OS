@@ -104,8 +104,8 @@ export function defaultItems() {
     { no: '5', name: '이동 설치비', unit: '거리', unitPrice: '', area: '', amount: '', moveCategory: '', tier: '', truckQty: 0, lowbedQty: 0, note: '트럭+크레인(25톤기준) 또는 지게차 + 주춧돌 포함 (현장상황에 따른 추가금 있음)' },
     { no: '6', name: '포치(평당)', unit: '평당', unitPrice: 230, area: '', amount: '', note: '아연각관+합성데크판 사용(방부목X) · 포치시공 범위(기둥·지붕·바닥·하부3면 사이딩마감)' },
     { no: '', name: '데크(평당)', unit: '평당', unitPrice: 85, area: '', amount: '', note: '합성데크판 사용(방부목X)' },
-    { no: '', name: '핸드레일 시공(평당)', unit: '평당', unitPrice: 15, area: '', amount: '', note: '' },
-    { no: '7', name: '썬룸(평당)', unit: '평당', key: 'sunroom', unitPrice: 350, area: '', amount: '', note: '썬룸,포치는 하부3면 사이딩 마감. 폴딩도어는 추가금 발생' },
+    { no: '', name: '데크+핸드레일+LED등 포함(평당)', unit: '평당', unitPrice: 98, area: '', amount: '', note: '' },
+    { no: '7', name: '썬룸(평당)', unit: '평당', key: 'sunroom', unitPrice: 350, area: '', amount: '', note: '3면 하이샤시·외장 포함 · 썬룸은 하부3면 사이딩 마감 · 폴딩도어는 추가금 발생(방충망 포함, m당 90만원)' },
     { no: '', name: '└ 썬룸 약식기초(300T)', unit: '정액', key: 'sunroomFoundation', priceRule: 'sunroomFoundation', priceLabel: '평당 65만원', unitPrice: '', area: '', amount: '', note: '썬룸 선택(면적 입력) 시 자동 적용 · 300T' },
     { no: '8', name: '습식난방 가스/기름(평당)', unit: '평당', priceRule: 'heating', priceLabel: '10~15평 600 / 16~22평 700 / 23~30평 800', unitPrice: '', area: '', amount: '', note: '토목공사,정화조,야외수도,우수맨홀은 현장답사하여 건축주와 협의 후 진행' },
   ];
@@ -159,8 +159,8 @@ export function emptyContract() {
       productTotal: 0,   // 제품 합계 (자동)
       downPayment: 0,    // 계약금 (총액 10%, 자동)
       interim1: 0,       // 중도금1 (총액 30%, 기초공사 시작 전)
-      interim2: 0,       // 중도금2 (총액 40%, 철골 공사 시작 전)
-      interim3: 0,       // 중도금3 (총액 17%, 지붕·외장공사 시작 전)
+      interim2: 0,       // 중도금2 (총액 45%, 철골·지붕·외장공사 시작 전)
+      interim3: 0,       // 중도금3 (총액 12%, 내장공사 시작 전)
       balance: 0,        // 잔금 (나머지 3%, 자동)
       payManual: false,  // 결제 스케줄 수동 조정 여부 (true면 자동 배분 건너뜀)
     },
@@ -370,9 +370,6 @@ export function customItems() {
     .filter((it) => it.priceRule !== 'heating')
     .map((it) => {
       if (it.priceRule === 'building') return { ...it, priceRule: 'customBuilding', note: '고객 맞춤형 주택 · 13~19평 290 / 20평 이상 280 (단가가 다른 경우 평당 단가를 직접 입력)' };
-      // 핸드레일 시공 줄 → '데크+핸드레일+LED등 포함' 평당 98만원 (데크 단독 평당 85만원은 그대로)
-      if (String(it.name).startsWith('핸드레일')) return { ...it, name: '데크+핸드레일+LED등 포함(평당)', unitPrice: 98 };
-      if (it.key === 'sunroom') return { ...it, note: '3면 하이샤시·외장 포함 · 썬룸은 하부3면 사이딩 마감 · 폴딩도어는 추가금 발생(방충망 포함, m당 90만원)' };
       return it;
     });
   return [...base, ...customOptionItems()];
@@ -412,7 +409,6 @@ const LEGACY_CUSTOM_EXTRA_NOTES = [
 export function customContract() {
   const c = emptyContract();
   c.template = CUSTOM_TEMPLATE;
-  c.payPlan = 'custom1'; // 맞춤형 결제 조건
   c.modelId = CUSTOM_MODEL.id;
   c.modelName = CUSTOM_MODEL.name;
   c.items = customItems();
@@ -621,13 +617,17 @@ const num = (v) => {
 // 결제 스케줄 자동 배분 비율 (제품합계 기준) — 결제 조건(payPlan)별
 //  v1(기존 계약): 계약금 10% · 중도금1 30%(기초공사 완료 후) · 중도금2 40%(철골·외장·지붕 완료 후) · 중도금3 15%(내장목공 완료 시) · 잔금 5%(나머지)
 //  v2(새 계약):   계약금 10% · 중도금1 30%(기초공사 시작 전) · 중도금2 40%(철골 공사 시작 전) · 중도금3 17%(지붕·외장공사 시작 전) · 잔금 3%(나머지)
+//  v3(새 계약, 기본·맞춤형 공통): 계약금 10% · 중도금1 30%(기초공사 시작 전) · 중도금2 45%(철골·지붕·외장공사 시작 전) · 중도금3 12%(내장공사 시작 전) · 잔금 3%(나머지)
+//  custom1: v3 도입 전 잠시 맞춤형에만 쓰던 조건(v3와 동일) — 그때 저장된 맞춤형 계약용
 // ※ 새 계약은 작성 시 payPlan을 기록 → 비율을 바꿔도 이미 저장된 계약의 배분은 소급 변경되지 않음
-export const PAY_PLAN_CURRENT = 'v2';
+export const PAY_PLAN_CURRENT = 'v3';
 export const PAY_PLANS = {
   v1: { down: 0.10, interim1: 0.30, interim2: 0.40, interim3: 0.15, balance: 5,
         desc: { downPayment: '계약 시 입금', interim1: '기초공사 완료 후 입금', interim2: '철골·외장·지붕 완료 후 입금', interim3: '내장목공 완료 시 입금', balance: '준공서류 전달 / 이동설치시 출고 전 입금' } },
   // 고객 맞춤형(새 계약): 중도금2 45%(철골·지붕·외장공사 시작 전) · 중도금3 12%(내장공사 시작 전)
   custom1: { down: 0.10, interim1: 0.30, interim2: 0.45, interim3: 0.12, balance: 3,
+        desc: { downPayment: '계약 시 입금', interim1: '기초공사 시작 전 입금', interim2: '철골·지붕·외장공사 시작 전 입금', interim3: '내장공사 시작 전 입금', balance: '준공서류 전달 전 / 이동설치시 출고 전 입금' } },
+  v3: { down: 0.10, interim1: 0.30, interim2: 0.45, interim3: 0.12, balance: 3,
         desc: { downPayment: '계약 시 입금', interim1: '기초공사 시작 전 입금', interim2: '철골·지붕·외장공사 시작 전 입금', interim3: '내장공사 시작 전 입금', balance: '준공서류 전달 전 / 이동설치시 출고 전 입금' } },
   v2: { down: 0.10, interim1: 0.30, interim2: 0.40, interim3: 0.17, balance: 3,
         desc: { downPayment: '계약 시 입금', interim1: '기초공사 시작 전 입금', interim2: '철골 공사 시작 전 입금', interim3: '지붕·외장공사 시작 전 입금', balance: '준공서류 전달 전 / 이동설치시 출고 전 입금' } },
