@@ -361,10 +361,11 @@ function customOptionItems() {
 // 맞춤형 주문내용 = 기본 양식 항목(건축비만 맞춤형 단가, 습식난방은 옵션으로 이동) + 추가 선택 옵션
 export function customItems() {
   const base = defaultItems()
-    .filter((it) => it.priceRule !== 'heating' && !String(it.name).startsWith('핸드레일')) // 핸드레일은 데크에 포함
+    .filter((it) => it.priceRule !== 'heating')
     .map((it) => {
       if (it.priceRule === 'building') return { ...it, priceRule: 'customBuilding', note: '고객 맞춤형 주택 · 13~19평 290 / 20평 이상 280 (단가가 다른 경우 평당 단가를 직접 입력)' };
-      if (String(it.name).startsWith('데크')) return { ...it, name: '데크(평당, 핸드레일·LED등 포함)', unitPrice: 98 };
+      // 핸드레일 시공 줄 → '데크+핸드레일+LED등 포함' 평당 98만원 (데크 단독 평당 85만원은 그대로)
+      if (String(it.name).startsWith('핸드레일')) return { ...it, name: '데크+핸드레일+LED등 포함(평당)', unitPrice: 98 };
       if (it.key === 'sunroom') return { ...it, note: '3면 하이샤시·외장 포함 · 썬룸은 하부3면 사이딩 마감 · 폴딩도어는 추가금 발생(방충망 포함, m당 90만원)' };
       return it;
     });
