@@ -247,13 +247,24 @@ export const CUSTOM_MODEL = { id: 'custom', showroom: '', name: '고객 맞춤�
 export const isCustom = (c) => !!c && c.template === CUSTOM_TEMPLATE;
 
 // 추가 선택 옵션 묶음 (표시 순서 = 배열 순서)
+// ※ 묶음 번호(1. 2. …)는 화면에서 표시되는 묶음 순서대로 자동으로 붙음
 export const CUSTOM_GROUPS = [
-  { key: 'exterior', label: '1. 외장재' },
-  { key: 'floor', label: '2. 바닥 난방 + 바닥재' },
-  { key: 'window', label: '3. 창호 (변경 시)', desc: '내부 백색·외부 흑색 · 유리 24mm 페어 로이 아르곤가스 충진 브론즈 유리' },
-  { key: 'furniture', label: '4. 싱크대 · 가구', desc: '하이그로시 유광·무광 색상 선택 가능' },
-  { key: 'wallpaper', label: '5. 내부 벽지' },
-  { key: 'bath', label: '6. 욕실 천정' },
+  { key: 'exterior', label: '외장재' },
+  { key: 'floor', label: '바닥 난방 + 바닥재' },
+  { key: 'window', label: '창호 (변경 시)', desc: '내부 백색·외부 흑색 · 유리 24mm 페어 로이 아르곤가스 충진 브론즈 유리' },
+  { key: 'furniture', label: '싱크대 · 가구', desc: '하이그로시 유광·무광 색상 선택 가능' },
+  { key: 'wallpaper', label: '내부 벽지' },
+  { key: 'artwall', label: '아트월' },
+  { key: 'bath', label: '욕실 천정' },
+  { key: 'entry', label: '현관 입구' },
+  { key: 'door', label: '내부 문', desc: '내부 여닫이 목문 기본 포함' },
+  { key: 'gable', label: '거실·주방 박공천정' },
+  { key: 'extdoor', label: '외부 문' },
+  { key: 'screen', label: '방충망' },
+  { key: 'awning', label: '어닝' },
+  { key: 'toilet', label: '화장실 · 욕실' },
+  { key: 'elec', label: '전기 · 조명' },
+  { key: 'aircon', label: '냉·난방기' },
 ];
 
 // 옵션 단가표 — [묶음, 항목명, 단위(평|m|개|정액), 단가(만원), 비고]
@@ -272,12 +283,18 @@ const CUSTOM_OPTION_TABLE = [
   ['floor', '수상한 난방', '평', 30, '보일러 기계 포함'],
   ['floor', '탄소난방', '평', 30, '조절기 포함'],
   ['floor', '습식 보일러', 'heating', '', '기계 포함 · 토목공사,정화조,야외수도,우수맨홀은 현장답사하여 건축주와 협의 후 진행'],
+  ['floor', '전기 보일러 50L', '개', 50, ''],
+  ['floor', '전기 보일러 80L', '개', 75, ''],
+  ['floor', '전기 보일러 100L', '개', 95, ''],
   ['floor', '강화마루 8T', '평', 10.5, ''],
   ['floor', 'SPC 돌마루 7.5T', '평', 12, ''],
   ['floor', '모노륨 장판 3.2T', '평', 10.5, ''],
   ['window', '영림 창호', '평', 12, ''],
   ['window', 'KCC 창호', '평', 16, ''],
   ['window', 'LX 창호', '평', 20, ''],
+  ['window', '영림 창호 (블루 반사유리)', '평', 15, ''],
+  ['window', 'KCC 창호 (블루 반사유리)', '평', 19, ''],
+  ['window', 'LX 창호 (블루 반사유리)', '평', 23, ''],
   ['window', '기타 제품', '정액', '', '별도 견적'],
   ['furniture', '상부장', 'm', 40, '기본 후드 포함'],
   ['furniture', '하부장', 'm', 65, '기본 싱크볼·수전·하이라이트 포함'],
@@ -301,13 +318,40 @@ const CUSTOM_OPTION_TABLE = [
   ['furniture', '한샘 · 에넥스 · 기타 브랜드', '정액', '', '별도 견적'],
   ['wallpaper', '합지 벽지', '평', 10.5, ''],
   ['wallpaper', '실크 벽지', '평', 13, ''],
+  ['artwall', '아트월 (방음보드 + 템바루바 + 간접등 조명)', '개', 140, ''],
   ['bath', '욕실 천정 돔 시공', '개', 40, '기본은 편백 시공'],
+  ['entry', '현관 전실 (3연동 중문 + 방음보드)', '개', 130, ''],
+  ['door', '슬라이딩 목문 변경', '개', 35, '기본 여닫이 목문 → 슬라이딩'],
+  ['gable', '박공천정 (편백루바 시공)', 'gable', '', '거실 및 주방'],
+  ['extdoor', '외부 단열방화문', '개', 85, ''],
+  ['screen', '현관 방충망', '개', 20, ''],
+  ['awning', '어닝 수동형 4000×2000', '개', 85, ''],
+  ['awning', '어닝 수동형 5000×2000', '개', 98, ''],
+  ['awning', '어닝 자동형 4000×2000', '개', 120, ''],
+  ['awning', '어닝 자동형 5000×2000', '개', 135, ''],
+  ['toilet', '화장실 1개 추가', '개', 350, ''],
+  ['toilet', '욕조', '개', 95, ''],
+  ['toilet', '힘펠 환풍기', '개', 7, ''],
+  ['toilet', '휴젠뜨 온풍기', '개', 55, ''],
+  ['toilet', '샤워부스 (유리도어)', '개', 60, ''],
+  ['toilet', '조적 젠다이 선반 시공', '개', 80, ''],
+  ['toilet', '욕실 바닥 난방', '식', 35, ''],
+  ['elec', '외부 CCTV 배선', '개', 17, ''],
+  ['elec', '외부 콘센트 (박스 포함)', '개', 17, ''],
+  ['elec', '실링팬 (기본 백색)', '개', 35, ''],
+  ['elec', '실링팬 (원목)', '개', 40, ''],
+  ['elec', '인터폰 (기본형)', '개', 60, ''],
+  ['elec', '식탁등', '정액', '', '별도'],
+  ['elec', '외부등 추가', '개', 20, '기본 4개 포함'],
+  ['aircon', '시스템 냉·난방기', '정액', '', '별도 업체에 의뢰하여 시공함'],
 ];
 
 function customOptionItems() {
   return CUSTOM_OPTION_TABLE.map(([opt, name, u, price, note]) => {
     const base = { no: '', opt, name, unitPrice: price, area: '', amount: '', note };
     if (u === 'heating') return { ...base, unit: '평당', priceRule: 'heating', priceLabel: '10~15평 600 / 16~22평 700 / 23~30평 800' };
+    if (u === 'gable') return { ...base, unit: '평당', priceRule: 'gable', priceLabel: '10~15평 350 / 16~20평 480 / 21~25평 680 / 26~30평 880' };
+    if (u === '식') return { ...base, unit: '수량', qtyUnit: '식', priceLabel: `1식 ${price}만원` };
     if (u === '정액') return { ...base, unit: '정액', priceLabel: '별도' };
     if (u === '평') return { ...base, unit: '평당', priceLabel: `평당 ${price}만원` };
     return { ...base, unit: '수량', qtyUnit: u, priceLabel: `${u}당 ${price}만원` };
@@ -317,10 +361,13 @@ function customOptionItems() {
 // 맞춤형 주문내용 = 기본 양식 항목(건축비만 맞춤형 단가, 습식난방은 옵션으로 이동) + 추가 선택 옵션
 export function customItems() {
   const base = defaultItems()
-    .filter((it) => it.priceRule !== 'heating')
-    .map((it) => (it.priceRule === 'building'
-      ? { ...it, priceRule: 'customBuilding', note: '고객 맞춤형 주택 · 13~19평 290 / 20평 이상 280 (단가가 다른 경우 평당 단가를 직접 입력)' }
-      : it));
+    .filter((it) => it.priceRule !== 'heating' && !String(it.name).startsWith('핸드레일')) // 핸드레일은 데크에 포함
+    .map((it) => {
+      if (it.priceRule === 'building') return { ...it, priceRule: 'customBuilding', note: '고객 맞춤형 주택 · 13~19평 290 / 20평 이상 280 (단가가 다른 경우 평당 단가를 직접 입력)' };
+      if (String(it.name).startsWith('데크')) return { ...it, name: '데크(평당, 핸드레일·LED등 포함)', unitPrice: 98 };
+      if (it.key === 'sunroom') return { ...it, note: '3면 하이샤시·외장 포함 · 썬룸은 하부3면 사이딩 마감 · 폴딩도어는 추가금 발생(방충망 포함, m당 90만원)' };
+      return it;
+    });
   return [...base, ...customOptionItems()];
 }
 
@@ -330,10 +377,13 @@ const CUSTOM_BASE_SPEC = [
   '2. 벽체 : 방습지 + OSB 합판 11.5T + 경량철골(아연각파이프 두께 2.0T · 50×50, 50×100, 100×100) + 비드법 가등급 단열재 50T 4겹 + 다루끼 각재 + 합판 5T + 석고 (전기 내선 포함) ※ 외장재·벽지 선택 시 추가금 발생',
   '3. 창호 : 내부·외부 백색 이중창(방충망 포함) + 픽스창 · 유리 24mm 페어 로이 아르곤가스 충진 브론즈 유리',
   '   기본 사이즈 — 거실창 2500×2100 / 침실창 1500×900 + 1500×900 픽스창 / 주방창 1500×700 / 욕실창 600×500 (창 개수는 도면 기준)',
-  '4. 욕실 : 벽·바닥, 현관 바닥, 주방 벽 타일 / 기구 세팅(세면대·양변기·샤워기·수건장·젠다이·기타 악세사리) / 천정 편백 시공 (돔 시공은 별도 40만원)',
+  '   출입문 — 단열방화문 + 전자키 포함',
+  '4. 욕실 : 벽·바닥, 현관 바닥, 주방 벽 타일 / 기구 세팅(세면대·양변기·샤워기·수건장·젠다이·기타 악세사리) / 천정 편백 시공 · 욕실 1개 포함',
 ];
 // 창호 기본 사이즈 옛 문구(개수 표기 포함) → 새 문구 교정용
 // 개수 표기만 뺐던 직전 문구(이중창 표기 포함)
+// 표기 교정 후 사이즈 줄(고정) — 옛 계약 교정은 여기까지만(출입문 등 내용 추가는 새 계약에만)
+const FIXED_WINDOW_SIZE_LINE = '   기본 사이즈 — 거실창 2500×2100 / 침실창 1500×900 + 1500×900 픽스창 / 주방창 1500×700 / 욕실창 600×500 (창 개수는 도면 기준)';
 const PREV_WINDOW_SIZE_LINE = '   기본 사이즈 — 거실창 2500×2100 이중창 / 침실창 1500×900 이중창 + 1500×900 픽스창 / 주방창 1500×700 이중창 / 욕실창 600×500 이중창 (창 개수는 도면 기준)';
 const OLD_WINDOW_SIZE_LINE = '   기본 사이즈 — 거실창 2500×2100 이중창 1조 / 침실창(1개 이내) 1500×900 이중창 1조 + 1500×900 픽스창 1조 / 주방창 1500×700 이중창 1조 / 욕실창 600×500 이중창 1조';
 export function customBaseSpec() {
@@ -345,13 +395,16 @@ const LEGACY_CUSTOM_EXTRA_NOTES = [
   '본 계약은 고객 취향대로 선택하는 맞춤형 모듈러 주택이며, 추가 옵션은 ㈜세움디자인하우징 모델하우스를 기준으로 시공한다.',
   '',
   '[ 기본주택 포함 사항 ]',
-  ...CUSTOM_BASE_SPEC.map((l) => (l.startsWith('   기본 사이즈') ? OLD_WINDOW_SIZE_LINE : l.replace('천정 편백 시공', '천정 판넬 시공'))), // 예전 표기 그대로 비교
+  CUSTOM_BASE_SPEC[0], CUSTOM_BASE_SPEC[1], CUSTOM_BASE_SPEC[2], // 1·2·3번 첫 줄은 당시와 동일
+  OLD_WINDOW_SIZE_LINE,
+  '4. 욕실 : 벽·바닥, 현관 바닥, 주방 벽 타일 / 기구 세팅(세면대·양변기·샤워기·수건장·젠다이·기타 악세사리) / 천정 판넬 시공 (돔 시공은 별도 40만원)', // 당시 원문
 ].join('\n');
 
 // 고객 맞춤형 새 계약 생성
 export function customContract() {
   const c = emptyContract();
   c.template = CUSTOM_TEMPLATE;
+  c.payPlan = 'custom1'; // 맞춤형 결제 조건
   c.modelId = CUSTOM_MODEL.id;
   c.modelName = CUSTOM_MODEL.name;
   c.items = customItems();
@@ -479,8 +532,8 @@ export function normalizeContract(contract) {
   // 고객 맞춤형: 욕실 천정 '판넬 시공' → '편백 시공' 교정(봉인 전 계약)
   if (isCustom(contract) && !(contract.integrity && contract.integrity.hash)) {
     if (typeof contract.baseSpec === 'string') contract.baseSpec = contract.baseSpec.replace('천정 판넬 시공', '천정 편백 시공')
-      .replace(OLD_WINDOW_SIZE_LINE, CUSTOM_BASE_SPEC.find((l) => l.startsWith('   기본 사이즈'))) // 창 개수 표기 제거(도면 기준)
-      .replace(PREV_WINDOW_SIZE_LINE, CUSTOM_BASE_SPEC.find((l) => l.startsWith('   기본 사이즈'))); // 사이즈 줄 '이중창' 표기 제거
+      .replace(OLD_WINDOW_SIZE_LINE, FIXED_WINDOW_SIZE_LINE) // 창 개수 표기 제거(도면 기준)
+      .replace(PREV_WINDOW_SIZE_LINE, FIXED_WINDOW_SIZE_LINE); // 사이즈 줄 '이중창' 표기 제거
     for (const it of contract.items || []) if (it && it.opt === 'bath' && it.note === '기본은 판넬 시공') it.note = '기본은 편백 시공';
   }
   // 고객 맞춤형: 건물건축비 비고의 옛 표기(13~20평)를 13~19평으로 교정(봉인 전 계약, 기본 문구 그대로인 경우만)
@@ -565,6 +618,9 @@ export const PAY_PLAN_CURRENT = 'v2';
 export const PAY_PLANS = {
   v1: { down: 0.10, interim1: 0.30, interim2: 0.40, interim3: 0.15, balance: 5,
         desc: { downPayment: '계약 시 입금', interim1: '기초공사 완료 후 입금', interim2: '철골·외장·지붕 완료 후 입금', interim3: '내장목공 완료 시 입금', balance: '준공서류 전달 / 이동설치시 출고 전 입금' } },
+  // 고객 맞춤형(새 계약): 중도금2 45%(철골·지붕·외장공사 시작 전) · 중도금3 12%(내장공사 시작 전)
+  custom1: { down: 0.10, interim1: 0.30, interim2: 0.45, interim3: 0.12, balance: 3,
+        desc: { downPayment: '계약 시 입금', interim1: '기초공사 시작 전 입금', interim2: '철골·지붕·외장공사 시작 전 입금', interim3: '내장공사 시작 전 입금', balance: '준공서류 전달 전 / 이동설치시 출고 전 입금' } },
   v2: { down: 0.10, interim1: 0.30, interim2: 0.40, interim3: 0.17, balance: 3,
         desc: { downPayment: '계약 시 입금', interim1: '기초공사 시작 전 입금', interim2: '철골 공사 시작 전 입금', interim3: '지붕·외장공사 시작 전 입금', balance: '준공서류 전달 전 / 이동설치시 출고 전 입금' } },
 };
@@ -608,6 +664,9 @@ export function recalc(contract, { reprice = true, touched = null } = {}) {
     } else if (it.priceRule === 'heating') {
       // 습식난방: 10~15평 600, 16~22평 700, 23평 이상 800 (구간별 정액)
       it.amount = a > 0 ? (a <= 15 ? 600 : a <= 22 ? 700 : 800) : '';
+    } else if (it.priceRule === 'gable') {
+      // 박공천정(편백루바): 10~15평 350, 16~20평 480, 21~25평 680, 26평 이상 880 (구간별 정액)
+      it.amount = a > 0 ? (a <= 15 ? 350 : a <= 20 ? 480 : a <= 25 ? 680 : 880) : '';
     } else if (it.priceRule === 'sunroomFoundation') {
       // 썬룸 약식기초(300T): 썬룸 면적 × 65
       it.amount = sunArea > 0 ? sunArea * 65 : '';
