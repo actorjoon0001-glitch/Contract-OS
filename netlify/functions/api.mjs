@@ -217,6 +217,55 @@ function summarize(data) {
   };
 }
 
+// 목록용 요약(작은 jsonb, summary 칸) — 목록 조회 때 이미지가 든 큰 data를 열지 않도록 저장 시 함께 기록.
+// 값 형태는 기존 목록 쿼리(data->>…)와 동일하게 문자열(없으면 null)로 맞춘다.
+function listSummary(data) {
+  const t = (v) => (v == null ? null : String(v));
+  const extra = (Array.isArray(data?.history) ? data.history : [])
+    .filter((h) => h && !h.deleted && (h.kind === '계약금 추가금' || h.kind === '추가금'))
+    .reduce((a, h) => a + num(String(h.amount || '').replace(/[^\d.]/g, '')), 0);
+  return {
+    stage: t(data?.stage),
+    approvalAt: t(data?.signatures?.approval?.signedAt),
+    deletedAt: t(data?.deletedAt),
+    idCount: t(data?.idCount),
+    drawingCount: t(data?.drawingCount),
+    memo: t(data?.memo),
+    depositDate: t(data?.deposit?.date),
+    depositAmount: t(data?.deposit?.amount),
+    downPayment: t(data?.amounts?.downPayment),
+    permitType: t(data?.permitType),
+    modelName: t(data?.modelName),
+    lockedOnce: t(data?.lockedOnce),
+    ownerEmail: t(data?.ownerEmail),
+    clientPhone: t(data?.client?.phone),
+    depositExtra: extra || null,
+  };
+}
+// summary 칸이 있는 행 → 기존 목록 응답과 같은 모양
+function rowFromSummary(r) {
+  const s = r.summary || {};
+  return {
+    id: r.id, contract_no: r.contract_no, status: r.status, client_name: r.client_name, site_address: r.site_address,
+    showroom: r.showroom, salesperson: r.salesperson, contract_date: r.contract_date, total_amount: r.total_amount, updated_at: r.updated_at,
+    stage: s.stage ?? null, approval_at: s.approvalAt ?? null, deleted_at: s.deletedAt ?? null,
+    id_count: s.idCount ?? null, drawing_count: s.drawingCount ?? null, memo: s.memo ?? null,
+    deposit_date: s.depositDate ?? null, deposit_amount: s.depositAmount ?? null, down_payment: s.downPayment ?? null,
+    permit_type: s.permitType ?? null, model_name: s.modelName ?? null, locked_once: s.lockedOnce ?? null,
+    owner_email: s.ownerEmail ?? null, client_phone: s.clientPhone ?? null,
+    ...(s.depositExtra ? { deposit_extra: Number(s.depositExtra) } : {}),
+  };
+}
+// summary 칸 존재 여부(5분 캐시) — SQL로 칸을 추가하기 전에는 기존 방식으로 동작
+let summaryColCache = { at: 0, ok: false };
+async function hasSummaryColumn(supa) {
+  if (Date.now() - summaryColCache.at < 5 * 60 * 1000) return summaryColCache.ok;
+  let ok = false;
+  try { const { error } = await supa.from(TABLE).select('summary').limit(1); ok = !error; } catch { ok = false; }
+  summaryColCache = { at: Date.now(), ok };
+  return ok;
+}
+
 // 영업사원(이름)의 실제 소속 전시장을 employees 명부에서 조회 → 한글 전시장명 반환.
 // 동명이인(2명 이상)·미등록·조회실패 시에는 판단 보류하고 '' 반환(기존 값 유지).
 async function showroomOfEmployeeName(supa, name) {
@@ -344,16 +393,45 @@ export async function handle(req, idParam, supa, auth = { enabled: false, user: 
           }
           return query;
         };
-        // 일시적 DB 오류 대비 1회 재시도
-        let { data, error } = await buildListQuery();
-        if (error) { await new Promise((r) => setTimeout(r, 300)); ({ data, error } = await buildListQuery()); }
-        if (error) {
-          // 전체 쿼리가 계속 실패하면 핵심 컬럼만으로라도 목록 표시(일부 열은 비어 보일 수 있음)
-          const lite = await buildLiteListQuery();
-          if (lite.error) throw error; // 라이트도 실패하면 원래 오류 그대로 500
-          data = lite.data;
+        // 빠른 경로: summary(작은 요약) 칸만 읽어 목록 구성 — 이미지가 든 data를 열지 않아 빠름.
+        //  summary가 아직 없는 행(백필 전)만 기존 방식으로 보충.
+        let rows = null;
+        let summaryMissing = null; // 빠른 경로에서 요약이 없던 행 id (null이면 빠른 경로 미사용)
+        if (await hasSummaryColumn(supa)) {
+          let sq = supa.from(TABLE)
+            .select('id, contract_no, status, client_name, site_address, showroom, salesperson, contract_date, total_amount, updated_at, summary')
+            .order('created_at', { ascending: false })
+            .order('contract_no', { ascending: false });
+          sq = deleted ? sq.not('summary->>deletedAt', 'is', null) : sq.is('summary->>deletedAt', null);
+          if (q) {
+            const kw = q.replace(/[%,()]/g, ' ');
+            sq = sq.or(`client_name.ilike.%${kw}%,site_address.ilike.%${kw}%,contract_no.ilike.%${kw}%,showroom.ilike.%${kw}%,salesperson.ilike.%${kw}%`);
+          }
+          const { data: sd, error: se } = await sq;
+          if (!se) {
+            const list = sd || [];
+            summaryMissing = list.filter((r) => !r.summary).map((r) => r.id);
+            const byId = {};
+            for (const r of list) if (r.summary) byId[r.id] = rowFromSummary(r);
+            if (summaryMissing.length) {
+              const { data: md } = await buildListQuery().in('id', summaryMissing);
+              for (const r of md || []) byId[r.id] = r;
+            }
+            rows = list.map((r) => byId[r.id]).filter(Boolean); // 원래 정렬 유지(요약 없는 삭제 건은 제외됨)
+          }
         }
-        let rows = data || [];
+        if (!rows) {
+          // 기존 경로(summary 칸이 없거나 실패) — 일시적 DB 오류 대비 1회 재시도
+          let { data, error } = await buildListQuery();
+          if (error) { await new Promise((r) => setTimeout(r, 300)); ({ data, error } = await buildListQuery()); }
+          if (error) {
+            // 전체 쿼리가 계속 실패하면 핵심 컬럼만으로라도 목록 표시(일부 열은 비어 보일 수 있음)
+            const lite = await buildLiteListQuery();
+            if (lite.error) throw error; // 라이트도 실패하면 원래 오류 그대로 500
+            data = lite.data;
+          }
+          rows = data || [];
+        }
         // 보조 정보(직원 소속맵·설계배정·설계이력·진행이력·변경이력)를 병렬로 조회 — 순차 지연/타임아웃 방지.
         // 각각 실패해도 목록은 정상 반환(없으면 해당 표시만 생략).
         // 변경이력(history)은 응답이 커서 메인 쿼리에서 분리 — 여기서 '계약금 추가금' 합계만 뽑아 붙인다.
@@ -368,7 +446,9 @@ export async function handle(req, idParam, supa, auth = { enabled: false, user: 
           safeData(supa.from(DESIGN_TABLE).select('ref_id, design_status, assignee').eq('source', DESIGN_SOURCE)),
           safeData(supa.from(DESIGN_LOG_TABLE).select('id, ref_id, status, changed_by, changed_at').eq('source', DESIGN_SOURCE).order('changed_at', { ascending: false }).limit(3000)),
           safeData(supa.from(STAGE_LOG_TABLE).select('id, contract_id, stage, changed_by, changed_at').order('changed_at', { ascending: false }).limit(3000)),
-          safeData(buildHistoryQuery()),
+          summaryMissing === null ? safeData(buildHistoryQuery())               // 기존 경로: 전체 이력에서 추가금 합계
+            : summaryMissing.length ? safeData(buildHistoryQuery().in('id', summaryMissing)) // 요약 없는 행만
+            : Promise.resolve(null),                                              // 모두 요약에 추가금 포함
         ]);
         // 계약금 추가금(이력)을 목록 계약금에 합산: 이력의 '계약금 추가금'(기존 '추가금') 금액 합계를 deposit_extra 로 첨부.
         if (hx && hx.length) {
@@ -447,7 +527,9 @@ export async function handle(req, idParam, supa, auth = { enabled: false, user: 
         const contractNo = data.contractNo || (await nextContractNo(supa, year));
         await enforceShowroomBySalesperson(supa, data); // 전시장 = 영업사원 소속으로 확정
         const row = { contract_no: contractNo, ...summarize(data), data };
-        const { data: inserted, error } = await supa.from(TABLE).insert(row).select().single();
+        // 목록용 요약도 함께 저장(summary 칸이 아직 없으면 요약 없이 다시 저장)
+        let { data: inserted, error } = await supa.from(TABLE).insert({ ...row, summary: listSummary(data) }).select().single();
+        if (error && /summary/i.test(String(error.message || ''))) ({ data: inserted, error } = await supa.from(TABLE).insert(row).select().single());
         if (error) throw error;
         await logEvent(supa, auth, { kind: 'activity', type: 'create', contract: data, contractId: inserted.id, detail: '계약 생성' });
         await logStage(supa, auth, inserted.id, data.stage); // 최초 진행상태 기록
@@ -510,7 +592,9 @@ export async function handle(req, idParam, supa, auth = { enabled: false, user: 
       }
       await enforceShowroomBySalesperson(supa, data); // 전시장 = 영업사원 소속으로 확정
       const patch = { ...summarize(data), data, updated_at: new Date().toISOString() };
-      const { data: updated, error } = await supa.from(TABLE).update(patch).eq('id', id).select().maybeSingle();
+      // 목록용 요약도 함께 저장(summary 칸이 아직 없으면 요약 없이 다시 저장)
+      let { data: updated, error } = await supa.from(TABLE).update({ ...patch, summary: listSummary(data) }).eq('id', id).select().maybeSingle();
+      if (error && /summary/i.test(String(error.message || ''))) ({ data: updated, error } = await supa.from(TABLE).update(patch).eq('id', id).select().maybeSingle());
       if (error) throw error;
       if (!updated) return json({ error: '계약을 찾을 수 없습니다.' }, 404);
       // 활동 기록: 휴지통 이동/복원 · 확정 · 일반 수정 구분
